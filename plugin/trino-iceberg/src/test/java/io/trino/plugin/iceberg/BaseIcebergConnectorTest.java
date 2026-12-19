@@ -9947,6 +9947,34 @@ public abstract class BaseIcebergConnectorTest
         }
     }
 
+    @Test
+    public void testSetPartitionedColumnTypeTimeTravelWithNewerSnapshot()
+    {
+        testSetPartitionedColumnTypeTimeTravelWithNewerSnapshot("part", "integer", "123", "bigint", "2147483648");
+        testSetPartitionedColumnTypeTimeTravelWithNewerSnapshot("truncate(part, 10)", "integer", "123", "bigint", "2147483648");
+        testSetPartitionedColumnTypeTimeTravelWithNewerSnapshot("part", "real", "REAL '1.5'", "double", "2.5");
+        testSetPartitionedColumnTypeTimeTravelWithNewerSnapshot("bucket(part, 10)", "integer", "123", "bigint", "2147483648");
+        testSetPartitionedColumnTypeTimeTravelWithNewerSnapshot("part", "decimal(5, 2)", "DECIMAL '1.25'", "decimal(10, 2)", "DECIMAL '12345678.25'");
+    }
+
+    private void testSetPartitionedColumnTypeTimeTravelWithNewerSnapshot(String partitioning, String initialType, String initialValue, String newType, String newValue)
+    {
+        try (TestTable table = newTrinoTable(
+                "test_set_partitioned_column_type_time_travel_",
+                "WITH (partitioning = ARRAY['%s']) AS SELECT 1 AS id, CAST(%s AS %s) AS part".formatted(partitioning, initialValue, initialType))) {
+            long snapshotId = getCurrentSnapshotId(table.getName());
+            assertUpdate("ALTER TABLE " + table.getName() + " ALTER COLUMN part SET DATA TYPE " + newType);
+            assertUpdate("INSERT INTO " + table.getName() + " VALUES (2, " + newValue + ")", 1);
+
+            assertThat(query("SELECT id, part FROM " + table.getName() + " FOR VERSION AS OF " + snapshotId))
+                    .describedAs(partitioning + " " + initialType)
+                    .matches("VALUES (1, CAST(%s AS %s))".formatted(initialValue, initialType));
+            assertThat(query("SELECT id FROM %s FOR VERSION AS OF %s WHERE part = CAST(%s AS %s)".formatted(table.getName(), snapshotId, initialValue, initialType)))
+                    .describedAs(partitioning + " " + initialType)
+                    .matches("VALUES 1");
+        }
+    }
+
     @Test // regression test for https://github.com/trinodb/trino/issues/29802
     public void testColumnTypeEvolutionWithStatistics()
     {
