@@ -27,13 +27,13 @@ import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
-public class GcsTransactionLogSynchronizer
+public class ExclusiveCreateTransactionLogSynchronizer
         implements TransactionLogSynchronizer
 {
     private final DeltaLakeFileSystemFactory fileSystemFactory;
 
     @Inject
-    public GcsTransactionLogSynchronizer(DeltaLakeFileSystemFactory fileSystemFactory)
+    public ExclusiveCreateTransactionLogSynchronizer(DeltaLakeFileSystemFactory fileSystemFactory)
     {
         this.fileSystemFactory = requireNonNull(fileSystemFactory, "fileSystemFactory is null");
     }
@@ -48,7 +48,7 @@ public class GcsTransactionLogSynchronizer
             fileSystem.newOutputFile(newLogEntryPath).createExclusive(entryContents);
         }
         catch (FileAlreadyExistsException e) {
-            throw new TransactionConflictException("Conflict detected while writing Transaction Log entry " + newLogEntryPath + " to GCS", e);
+            throw new TransactionConflictException("Conflict detected while writing Transaction Log entry " + newLogEntryPath, e);
         }
         catch (IOException e) {
             throw new UncheckedIOException(e);
