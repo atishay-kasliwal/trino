@@ -960,6 +960,39 @@ public abstract class BaseOpenSearchConnectorTest
     }
 
     @Test
+    public void testPredicateOnSignedZero()
+            throws IOException
+    {
+        String tableName = "signed_zero_" + randomNameSuffix();
+        createIndex(tableName,
+                """
+                {"properties": {"id": {"type": "long"}, "d": {"type": "double"}, "r": {"type": "float"}}}
+                """);
+        try {
+            index(tableName, ImmutableMap.of("id", 1, "d", -1.0, "r", -1.0));
+            index(tableName, ImmutableMap.of("id", 2, "d", -0.0, "r", -0.0));
+            index(tableName, ImmutableMap.of("id", 3, "d", 0.0, "r", 0.0));
+            index(tableName, ImmutableMap.of("id", 4, "d", 1.0, "r", 1.0));
+            for (String column : List.of("d", "r")) {
+                String select = "SELECT id FROM " + tableName + " WHERE " + column + " ";
+                for (String zero : List.of("REAL '0.0'", "REAL '-0.0'")) {
+                    assertThat(query(select + "= " + zero)).matches("VALUES BIGINT '2', BIGINT '3'");
+                    assertThat(query(select + "<> " + zero)).matches("VALUES BIGINT '1', BIGINT '4'");
+                    assertThat(query(select + "IN (" + zero + ", REAL '1.0')")).matches("VALUES BIGINT '2', BIGINT '3', BIGINT '4'");
+                    assertThat(query(select + ">= " + zero)).matches("VALUES BIGINT '2', BIGINT '3', BIGINT '4'");
+                    assertThat(query(select + "> " + zero)).matches("VALUES BIGINT '4'");
+                    assertThat(query(select + "<= " + zero)).matches("VALUES BIGINT '1', BIGINT '2', BIGINT '3'");
+                    assertThat(query(select + "< " + zero)).matches("VALUES BIGINT '1'");
+                }
+                assertThat(query(select + "< REAL '1.0'")).matches("VALUES BIGINT '1', BIGINT '2', BIGINT '3'");
+            }
+        }
+        finally {
+            deleteIndex(tableName);
+        }
+    }
+
+    @Test
     public void testEmptyNumericFields()
             throws IOException
     {
